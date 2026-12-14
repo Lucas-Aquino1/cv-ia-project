@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cv-copilot"
+version = "0.1.0"
+description = "Copilot determinístico (Zero-Token by Default) para gestão de vagas, score ATS e adaptação de currículos."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    { name = "Lucas Aquino", email = "lucas.aquino@sptech.school" },
+]
+dependencies = [
+    "pyyaml>=6.0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "pre-commit>=4.0.0",
+]
+
+[project.scripts]
+cv-copilot = "cv_copilot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "unit: testes unitários rápidos e determinísticos",
+    "integration: testes de integração com fixtures locais",
+    "contract: testes de contrato entre Skills/plugin e CLI",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

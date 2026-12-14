@@ -1,0 +1,69 @@
+# === Dados Pessoais, Currículos e Segredos (NUNCA versionar) ===
+data/
+applications/
+.env
+.env.*
+!.env.example
+credentials.json
+token*.json
+*.pem
+*.key
+
+# Perfis reais do usuário (versionar apenas *.example.yaml)
+profiles/*.yaml
+profiles/*.yml
+profiles/*.json
+!profiles/*.example.yaml
+!profiles/*.example.yml
+
+# Configurações reais do usuário (versionar apenas example e synonyms)
+config/config.yaml
+config/config.yml
+!config/config.example.yaml
+!config/synonyms.yaml
+
+# Templates e documentos reais (versionar apenas templates de exemplo/fixture)
+templates/*.docx
+templates/*.pdf
+!templates/cv_template.example.docx
+*.pdf
+*.docx
+!templates/cv_template.example.docx
+!tests/fixtures/**/*.docx
+
+# Planilhas e bancos locais
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.csv
+!tests/fixtures/**/*.csv
+
+# === Ambiente Python & Ferramentas ===
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# === IDEs & OS ===
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+Desktop.ini
+.DS_Store

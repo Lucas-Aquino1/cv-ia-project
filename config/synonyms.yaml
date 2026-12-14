@@ -1,0 +1,16 @@
+# Dicionário determinístico de sinônimos ATS (0 tokens)
+groups:
+  - canonical: "python"
+    aliases: ["python3", "python 3", "py"]
+  - canonical: "javascript"
+    aliases: ["js", "ecmascript"]
+  - canonical: "typescript"
+    aliases: ["ts"]
+  - canonical: "postgresql"
+    aliases: ["postgres", "psql"]
+  - canonical: "ci/cd"
+    aliases: ["cicd", "github actions", "continuous integration", "continuous delivery"]
+  - canonical: "rest api"
+    aliases: ["api rest", "restful", "apis rest"]
+  - canonical: "docker"
+    aliases: ["containers", "containerização"]

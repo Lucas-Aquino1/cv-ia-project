@@ -1,0 +1,38 @@
+# Copie para profiles/master_profile.pt.yaml (ignorado pelo Git)
+version: 1
+language: "pt-BR"
+
+candidate:
+  full_name: "Pessoa Exemplo"
+  headline: "Desenvolvedor(a) Backend Python"
+  location: "São Paulo, SP"
+  email: "exemplo@email.com"
+  linkedin: "https://linkedin.com/in/exemplo"
+  github: "https://github.com/exemplo"
+
+summary_base: >
+  Profissional de desenvolvimento de software com foco em Python, APIs REST,
+  automação e testes automatizados (TDD).
+
+experiences:
+  - id: "exp_01"
+    company: "Empresa Exemplo"
+    role: "Desenvolvedor(a) Python"
+    period: "2024 - Atual"
+    bullets:
+      - id: "exp_01_b1"
+        text: "Desenvolvimento de APIs REST e pipelines de automação com testes em pytest."
+        tags: ["python", "rest api", "pytest", "tdd"]
+
+projects:
+  - id: "proj_01"
+    name: "CV Copilot"
+    description: "CLI e automação para gestão de candidaturas e score ATS."
+    tags: ["python", "sqlite", "github actions", "tdd"]
+
+skills:
+  languages: ["Python", "SQL"]
+  frameworks_tools: ["FastAPI", "pytest", "Git", "Docker", "GitHub Actions"]
+  languages_spoken:
+    - "Português (Nativo)"
+    - "Inglês (Intermediário)"

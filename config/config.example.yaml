@@ -1,0 +1,38 @@
+# Copie este arquivo para config/config.yaml (ignorado pelo Git)
+
+language_default: "pt-BR"
+
+paths:
+  database: "data/tracker.db"
+  spreadsheet: "data/vagas.xlsx"
+  applications_dir: "applications"
+  playwright_profile: "data/playwright_profile"
+
+profiles:
+  pt-BR: "profiles/master_profile.pt.yaml"
+  en: "profiles/master_profile.en.yaml"
+
+templates:
+  pt-BR: "templates/cv_template.pt.docx"
+  en: "templates/cv_template.en.docx"
+
+pdf:
+  converter: "auto" # auto (Word COM -> LibreOffice) | word | libreoffice
+
+statuses:
+  - "Salva"
+  - "Candidatura Enviada"
+  - "Em Análise"
+  - "Teste/Case"
+  - "Entrevista RH"
+  - "Entrevista Técnica"
+  - "Proposta"
+  - "Rejeitada"
+  - "Encerrada"
+  - "Sem Resposta (Ghosting)"
+  - "Requer Ação Manual"
+
+ai:
+  provider: "gemini"
+  model: "gemini-2.5-flash"
+  require_confirmation: true
