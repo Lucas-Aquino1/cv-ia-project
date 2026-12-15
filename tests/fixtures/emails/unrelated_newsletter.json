@@ -1,0 +1,15 @@
+{
+  "message_id": "<newsletter-008@devdigest.example.com>",
+  "uid": "108",
+  "sender": "DevDigest Weekly <newsletter@devdigest.example.com>",
+  "subject": "Special Offer: 50% off Python courses + Top interview tips for 2026",
+  "date": "Tue, 15 Dec 2026 19:00:00 +0000",
+  "snippet": "This week in DevDigest: special limited offer on cloud courses and articles on how to pass technical interviews...",
+  "body": "Hello subscriber,\n\nEnjoy our special offer of 50% off annual subscriptions this week!\nAlso read our curated blog posts about coding challenges and interview preparation.\n\nTo unsubscribe from this newsletter, click here.",
+  "raw_headers": {
+    "From": "DevDigest Weekly <newsletter@devdigest.example.com>",
+    "Subject": "Special Offer: 50% off Python courses + Top interview tips for 2026",
+    "Message-ID": "<newsletter-008@devdigest.example.com>",
+    "List-Unsubscribe": "<mailto:unsubscribe@devdigest.example.com>"
+  }
+}

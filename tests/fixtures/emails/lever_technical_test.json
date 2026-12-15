@@ -1,0 +1,14 @@
+{
+  "message_id": "<lever-test-003@hire.lever.co>",
+  "uid": "103",
+  "sender": "CloudScale Talent <no-reply@hire.lever.co>",
+  "subject": "Next step: Technical Assessment for Data Engineer at CloudScale",
+  "date": "Tue, 15 Dec 2026 10:15:00 +0000",
+  "snippet": "Hello Alex, as the next step in the CloudScale hiring process, please complete the take-home coding challenge...",
+  "body": "Hello Alex,\n\nWe enjoyed speaking with you about the Data Engineer role at CloudScale.\nAs our next step, please complete the take-home coding challenge on HackerRank within 5 days and submit your solution.\n\nGood luck,\nCloudScale Engineering Hiring",
+  "raw_headers": {
+    "From": "CloudScale Talent <no-reply@hire.lever.co>",
+    "Subject": "Next step: Technical Assessment for Data Engineer at CloudScale",
+    "Message-ID": "<lever-test-003@hire.lever.co>"
+  }
+}

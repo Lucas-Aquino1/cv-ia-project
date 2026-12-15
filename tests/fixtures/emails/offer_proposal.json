@@ -1,0 +1,14 @@
+{
+  "message_id": "<offer-006@ashbyhq.com>",
+  "uid": "106",
+  "sender": "CloudScale People <no-reply@ashbyhq.com>",
+  "subject": "Formal Job Offer: Data Engineer at CloudScale",
+  "date": "Tue, 15 Dec 2026 17:45:00 +0000",
+  "snippet": "Dear Alex, we are thrilled to extend an official offer letter for the Data Engineer position at CloudScale...",
+  "body": "Dear Alex,\n\nWe are thrilled to extend a formal job offer for the Data Engineer position at CloudScale!\nAttached you will find your official offer letter with compensation details and proposed start date.\n\nWarm regards,\nCloudScale People Team",
+  "raw_headers": {
+    "From": "CloudScale People <no-reply@ashbyhq.com>",
+    "Subject": "Formal Job Offer: Data Engineer at CloudScale",
+    "Message-ID": "<offer-006@ashbyhq.com>"
+  }
+}
