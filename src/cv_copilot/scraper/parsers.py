@@ -8,7 +8,7 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from cv_copilot.scraper.models import JobSnapshot, ScrapeOutcome
 
@@ -114,6 +114,54 @@ _EN_STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
+_CLOSED_JOB_PHRASES: tuple[str, ...] = (
+    "no longer accepting applications",
+    "this job is no longer available",
+    "job is no longer available",
+    "this position is closed",
+    "position has been filled",
+    "job has expired",
+    "this job has expired",
+    "sorry, this job is closed",
+    "job closed",
+    "vaga encerrada",
+    "vaga foi encerrada",
+    "esta vaga não está mais disponível",
+    "esta vaga nao esta mais disponivel",
+    "vaga expirada",
+    "inscrições encerradas",
+    "inscricoes encerradas",
+    "candidaturas encerradas",
+    "processo seletivo encerrado",
+)
+
+_MANUAL_ACTION_PHRASES: tuple[str, ...] = (
+    "sign in to apply",
+    "log in to apply",
+    "sign in to view",
+    "log in to view",
+    "verify you are human",
+    "please verify you are a human",
+    "checking your browser",
+    "attention required! | cloudflare",
+    "enable javascript and cookies to continue",
+    "complete the security check",
+    "faça login para continuar",
+    "faca login para continuar",
+    "faça login para se candidatar",
+    "faca login para se candidatar",
+    "entre para se candidatar",
+    "acesse sua conta para continuar",
+)
+
+_SPA_ROOT_IDS: frozenset[str] = frozenset({"root", "app", "__next", "__nuxt"})
+_NOISE_TAGS: frozenset[str] = frozenset(
+    {"script", "style", "noscript", "svg", "nav", "header", "footer", "aside"}
+)
+_NON_VISIBLE_TAGS: frozenset[str] = frozenset({"script", "style", "noscript", "svg"})
+_MIN_FALLBACK_TEXT_LENGTH = 50
+_SPA_SHORT_TEXT_THRESHOLD = 100
+
 _WORD_RE = re.compile(r"[a-zà-ÿ]+")
 _MULTI_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
@@ -152,18 +200,49 @@ def detect_language(text: str, html_lang: str | None = None) -> str:
     return "en"
 
 
+def _normalize_whitespace(raw_text: str) -> str:
+    lines = [_MULTI_SPACE_RE.sub(" ", line).strip() for line in raw_text.splitlines()]
+    non_empty_lines = [line for line in lines if line]
+    return _MULTI_NEWLINE_RE.sub("\n\n", "\n".join(non_empty_lines)).strip()
+
+
 def _clean_html_fragment(fragment: str) -> str:
     """Remove tags HTML de um trecho e normaliza espaços preservando legibilidade."""
     if not fragment:
         return ""
     unescaped = html_lib.unescape(fragment)
     soup = BeautifulSoup(unescaped, "html.parser")
-    for tag in soup(["script", "style", "noscript", "svg"]):
+    for tag in soup(list(_NON_VISIBLE_TAGS)):
         tag.decompose()
-    raw_text = soup.get_text(separator="\n")
-    lines = [_MULTI_SPACE_RE.sub(" ", line).strip() for line in raw_text.splitlines()]
-    non_empty_lines = [line for line in lines if line]
-    return _MULTI_NEWLINE_RE.sub("\n\n", "\n".join(non_empty_lines)).strip()
+    return _normalize_whitespace(soup.get_text(separator="\n"))
+
+
+def _extract_visible_text(root: Tag | BeautifulSoup, excluded_tags: frozenset[str]) -> str:
+    cloned = BeautifulSoup(str(root), "html.parser")
+    for tag in cloned(list(excluded_tags)):
+        tag.decompose()
+    return _normalize_whitespace(cloned.get_text(separator="\n"))
+
+
+def _match_phrase(text: str, phrases: tuple[str, ...]) -> str | None:
+    normalized = _MULTI_SPACE_RE.sub(" ", text.lower()).strip()
+    for phrase in phrases:
+        if phrase in normalized:
+            return phrase
+    return None
+
+
+def _is_empty_spa_shell(soup: BeautifulSoup, visible_text: str) -> bool:
+    stripped = visible_text.strip()
+    if len(stripped) < _MIN_FALLBACK_TEXT_LENGTH:
+        return True
+    if len(stripped) < _SPA_SHORT_TEXT_THRESHOLD:
+        for root_id in _SPA_ROOT_IDS:
+            if soup.find(id=root_id) is not None:
+                return True
+        if soup.find(attrs={"data-reactroot": True}) or soup.find(attrs={"ng-app": True}):
+            return True
+    return False
 
 
 def _is_job_posting_type(raw_type: Any) -> bool:
@@ -284,6 +363,119 @@ def _extract_html_lang(soup: BeautifulSoup) -> str | None:
     return None
 
 
+def _get_meta_content(
+    soup: BeautifulSoup,
+    *,
+    prop: str | None = None,
+    name: str | None = None,
+) -> str:
+    attrs: dict[str, str] = {}
+    if prop:
+        attrs["property"] = prop
+    if name:
+        attrs["name"] = name
+    tag = soup.find("meta", attrs=attrs)
+    if tag and isinstance(tag.get("content"), str):
+        return tag["content"].strip()
+    return ""
+
+
+def _extract_title_and_company(soup: BeautifulSoup) -> tuple[str, str, dict[str, str]]:
+    og_title = _get_meta_content(soup, prop="og:title")
+    og_site_name = _get_meta_content(soup, prop="og:site_name")
+    og_description = _get_meta_content(soup, prop="og:description")
+    page_title = soup.title.get_text(strip=True) if soup.title else ""
+    h1_tag = soup.find("h1")
+    h1_text = _normalize_whitespace(h1_tag.get_text(" ", strip=True)) if h1_tag else ""
+
+    empresa = og_site_name or _get_meta_content(soup, name="author")
+    cargo = h1_text or og_title or page_title
+
+    if not empresa and page_title:
+        for sep in (" | ", " - ", " — "):
+            if sep in page_title:
+                parts = [part.strip() for part in page_title.split(sep) if part.strip()]
+                if len(parts) >= 2:
+                    empresa = parts[-1]
+                    if not cargo or cargo == page_title:
+                        cargo = parts[0]
+                    break
+
+    meta_info: dict[str, str] = {}
+    if og_title:
+        meta_info["og_title"] = og_title
+    if og_site_name:
+        meta_info["og_site_name"] = og_site_name
+    if og_description:
+        meta_info["og_description"] = og_description
+    return cargo, empresa, meta_info
+
+
+def _select_main_container(soup: BeautifulSoup) -> Tag | BeautifulSoup:
+    main_tag = soup.find("main")
+    if isinstance(main_tag, Tag):
+        article_in_main = main_tag.find("article")
+        if isinstance(article_in_main, Tag):
+            return article_in_main
+        return main_tag
+
+    article_tag = soup.find("article")
+    if isinstance(article_tag, Tag):
+        return article_tag
+
+    role_main = soup.find(attrs={"role": "main"})
+    if isinstance(role_main, Tag):
+        return role_main
+
+    if soup.body is not None:
+        return soup.body
+    return soup
+
+
+def _build_jsonld_snapshot(
+    job_posting: dict[str, Any],
+    *,
+    url: str,
+    effective_url: str,
+    plataforma: str,
+    html_lang: str | None,
+) -> JobSnapshot:
+    cargo = str(job_posting.get("title") or "").strip()
+    empresa = _extract_company_from_jsonld(job_posting)
+    localidade = _extract_location_from_jsonld(job_posting)
+    description_text = _clean_html_fragment(str(job_posting.get("description") or ""))
+    modelo_trabalho = _infer_work_mode(
+        f"{cargo} {localidade} {description_text}",
+        job_location_type=job_posting.get("jobLocationType"),
+    )
+    idioma = detect_language(f"{cargo} {description_text}", html_lang=html_lang)
+
+    raw_metadata: dict[str, Any] = {}
+    if job_posting.get("datePosted"):
+        raw_metadata["date_posted"] = str(job_posting["datePosted"])
+    if job_posting.get("validThrough"):
+        raw_metadata["valid_through"] = str(job_posting["validThrough"])
+    if job_posting.get("employmentType"):
+        raw_metadata["employment_type"] = job_posting["employmentType"]
+    if job_posting.get("identifier"):
+        raw_metadata["identifier"] = job_posting["identifier"]
+
+    return JobSnapshot(
+        url=url,
+        final_url=effective_url,
+        outcome=ScrapeOutcome.OK,
+        empresa=empresa,
+        cargo=cargo,
+        plataforma=plataforma,
+        idioma=idioma,
+        modelo_trabalho=modelo_trabalho,
+        localidade=localidade,
+        description_text=description_text,
+        extraction_method="json_ld",
+        raw_metadata=raw_metadata,
+    )
+
+
 def parse_job_html(html: str, url: str, final_url: str | None = None) -> JobSnapshot:
     """Extrai dados estruturados de uma página HTML de vaga sem chamadas externas ou IA."""
     effective_url = final_url or url
@@ -291,48 +483,99 @@ def parse_job_html(html: str, url: str, final_url: str | None = None) -> JobSnap
     soup = BeautifulSoup(html or "", "html.parser")
     html_lang = _extract_html_lang(soup)
 
-    job_posting = _extract_json_ld_job_posting(soup)
-    if job_posting is not None:
-        cargo = str(job_posting.get("title") or "").strip()
-        empresa = _extract_company_from_jsonld(job_posting)
-        localidade = _extract_location_from_jsonld(job_posting)
-        description_text = _clean_html_fragment(str(job_posting.get("description") or ""))
-        modelo_trabalho = _infer_work_mode(
-            f"{cargo} {localidade} {description_text}",
-            job_location_type=job_posting.get("jobLocationType"),
-        )
-        idioma = detect_language(f"{cargo} {description_text}", html_lang=html_lang)
+    body_root: Tag | BeautifulSoup = soup.body if soup.body is not None else soup
+    visible_text = _extract_visible_text(body_root, _NON_VISIBLE_TAGS)
+    page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    combined_signal_text = f"{page_title}\n{visible_text}".strip()
 
-        raw_metadata: dict[str, Any] = {}
-        if job_posting.get("datePosted"):
-            raw_metadata["date_posted"] = str(job_posting["datePosted"])
-        if job_posting.get("validThrough"):
-            raw_metadata["valid_through"] = str(job_posting["validThrough"])
-        if job_posting.get("employmentType"):
-            raw_metadata["employment_type"] = job_posting["employmentType"]
-        if job_posting.get("identifier"):
-            raw_metadata["identifier"] = job_posting["identifier"]
-
+    closed_phrase = _match_phrase(combined_signal_text, _CLOSED_JOB_PHRASES)
+    if closed_phrase is not None:
         return JobSnapshot(
             url=url,
             final_url=effective_url,
-            outcome=ScrapeOutcome.OK,
+            outcome=ScrapeOutcome.CLOSED,
+            plataforma=plataforma,
+            idioma=detect_language(combined_signal_text, html_lang=html_lang),
+            extraction_method="none",
+            raw_metadata={
+                "reason": "closed_phrase_detected",
+                "matched_phrase": closed_phrase,
+            },
+        )
+
+    job_posting = _extract_json_ld_job_posting(soup)
+    if job_posting is not None:
+        return _build_jsonld_snapshot(
+            job_posting,
+            url=url,
+            effective_url=effective_url,
+            plataforma=plataforma,
+            html_lang=html_lang,
+        )
+
+    manual_phrase = _match_phrase(combined_signal_text, _MANUAL_ACTION_PHRASES)
+    if manual_phrase is not None:
+        return JobSnapshot(
+            url=url,
+            final_url=effective_url,
+            outcome=ScrapeOutcome.MANUAL_ACTION_REQUIRED,
+            plataforma=plataforma,
+            idioma=detect_language(combined_signal_text, html_lang=html_lang),
+            extraction_method="none",
+            raw_metadata={
+                "reason": "login_or_captcha_wall",
+                "matched_phrase": manual_phrase,
+            },
+        )
+
+    if _is_empty_spa_shell(soup, visible_text):
+        return JobSnapshot(
+            url=url,
+            final_url=effective_url,
+            outcome=ScrapeOutcome.NEEDS_BROWSER,
+            plataforma=plataforma,
+            idioma=detect_language(visible_text, html_lang=html_lang),
+            extraction_method="none",
+            raw_metadata={"reason": "empty_or_spa_shell"},
+        )
+
+    cargo, empresa, og_metadata = _extract_title_and_company(soup)
+    main_container = _select_main_container(soup)
+    description_text = _extract_visible_text(main_container, _NOISE_TAGS)
+
+    if len(description_text) < _MIN_FALLBACK_TEXT_LENGTH:
+        return JobSnapshot(
+            url=url,
+            final_url=effective_url,
+            outcome=ScrapeOutcome.NEEDS_BROWSER,
             empresa=empresa,
             cargo=cargo,
             plataforma=plataforma,
-            idioma=idioma,
-            modelo_trabalho=modelo_trabalho,
-            localidade=localidade,
-            description_text=description_text,
-            extraction_method="json_ld",
-            raw_metadata=raw_metadata,
+            idioma=detect_language(f"{cargo} {description_text}", html_lang=html_lang),
+            extraction_method="none",
+            raw_metadata={"reason": "insufficient_visible_content", **og_metadata},
         )
+
+    localidade = _get_meta_content(soup, name="geo.placename")
+    if not localidade:
+        loc_tag = soup.find(attrs={"itemprop": "addressLocality"})
+        if isinstance(loc_tag, Tag):
+            localidade = loc_tag.get_text(" ", strip=True)
+
+    modelo_trabalho = _infer_work_mode(f"{cargo} {localidade} {description_text}")
+    idioma = detect_language(f"{cargo} {description_text}", html_lang=html_lang)
 
     return JobSnapshot(
         url=url,
         final_url=effective_url,
-        outcome=ScrapeOutcome.NEEDS_BROWSER,
+        outcome=ScrapeOutcome.OK,
+        empresa=empresa,
+        cargo=cargo,
         plataforma=plataforma,
-        idioma=detect_language("", html_lang=html_lang),
-        extraction_method="none",
+        idioma=idioma,
+        modelo_trabalho=modelo_trabalho,
+        localidade=localidade,
+        description_text=description_text,
+        extraction_method="html_fallback",
+        raw_metadata=og_metadata,
     )
