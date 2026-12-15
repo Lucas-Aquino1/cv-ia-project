@@ -1,0 +1,14 @@
+{
+  "message_id": "<tech-interview-005@acmecloud.example.com>",
+  "uid": "105",
+  "sender": "Marina Costa <recruiting@acmecloud.example.com>",
+  "subject": "Convite: Entrevista Técnica - Senior Backend Engineer (Acme Cloud)",
+  "date": "Tue, 15 Dec 2026 13:20:00 -0300",
+  "snippet": "Olá Alex! Vamos agendar sua entrevista técnica de system design e live coding com o time de engenharia da Acme Cloud...",
+  "body": "Olá Alex!\n\nParabéns por avançar no processo da Acme Cloud para Senior Backend Engineer.\nGostaríamos de agendar sua entrevista técnica (system design e live coding) com nosso Tech Lead nesta quinta-feira às 15h.\n\nAbraços,\nMarina",
+  "raw_headers": {
+    "From": "Marina Costa <recruiting@acmecloud.example.com>",
+    "Subject": "Convite: Entrevista Técnica - Senior Backend Engineer (Acme Cloud)",
+    "Message-ID": "<tech-interview-005@acmecloud.example.com>"
+  }
+}

@@ -33,7 +33,7 @@ class AiConfig:
     """Configuração da camada semântica opcional de IA."""
 
     provider: str = "gemini"
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-3.8-flash"
     require_confirmation: bool = True
 
 
@@ -118,7 +118,7 @@ def load_config(path: Path | None = None) -> AppConfig:
     raw_ai = raw_data.get("ai") or {}
     ai = AiConfig(
         provider=str(raw_ai.get("provider", "gemini")),
-        model=str(raw_ai.get("model", "gemini-2.5-flash")),
+        model=str(raw_ai.get("model", "gemini-3.8-flash")),
         require_confirmation=bool(raw_ai.get("require_confirmation", True)),
     )
 

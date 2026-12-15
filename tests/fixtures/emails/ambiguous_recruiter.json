@@ -1,0 +1,14 @@
+{
+  "message_id": "<ambiguous-007@acmecloud.example.com>",
+  "uid": "107",
+  "sender": "Marina Costa <marina.costa@acmecloud.example.com>",
+  "subject": "Re: Processo Acme Cloud - alinhamento rápido",
+  "date": "Tue, 15 Dec 2026 18:10:00 -0300",
+  "snippet": "Oi Alex, tudo bem? Você consegue me confirmar sua pretensão salarial e disponibilidade de início na Acme Cloud?",
+  "body": "Oi Alex, tudo bem?\n\nPara seguirmos internamente com os gestores aqui na Acme Cloud, você consegue me confirmar sua pretensão salarial e disponibilidade de início?\n\nObrigado!\nMarina",
+  "raw_headers": {
+    "From": "Marina Costa <marina.costa@acmecloud.example.com>",
+    "Subject": "Re: Processo Acme Cloud - alinhamento rápido",
+    "Message-ID": "<ambiguous-007@acmecloud.example.com>"
+  }
+}
