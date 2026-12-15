@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -41,10 +42,7 @@ def _is_generic_careers_redirect(original_url: str, final_url: str) -> bool:
     orig_segments = _path_segments(original_url)
     final_segments = _path_segments(final_url)
 
-    if orig_segments == final_segments:
-        return False
-
-    if len(orig_segments) <= len(final_segments):
+    if orig_segments == final_segments or len(orig_segments) <= len(final_segments):
         return False
 
     if not final_segments:
@@ -53,14 +51,36 @@ def _is_generic_careers_redirect(original_url: str, final_url: str) -> bool:
     return len(final_segments) <= 2 and final_segments[-1] in _GENERIC_LISTING_SEGMENTS
 
 
+def _status_snapshot(
+    *,
+    url: str,
+    final_url: str,
+    outcome: ScrapeOutcome,
+    reason: str,
+    status_code: int | None = None,
+    extra: dict[str, Any] | None = None,
+) -> JobSnapshot:
+    metadata: dict[str, Any] = {"reason": reason}
+    if status_code is not None:
+        metadata["status_code"] = status_code
+    if extra:
+        metadata.update(extra)
+    return JobSnapshot(
+        url=url,
+        final_url=final_url,
+        outcome=outcome,
+        plataforma=detect_platform(final_url),
+        extraction_method="none",
+        raw_metadata=metadata,
+    )
+
+
 def fetch_job_url(
     url: str,
     client: httpx.Client | None = None,
     timeout: float = 15.0,
 ) -> JobSnapshot:
     """Busca uma URL de vaga via HTTP GET com redirects e classifica o resultado."""
-    plataforma = detect_platform(url)
-
     try:
         if client is not None:
             response = client.get(url, follow_redirects=True, timeout=timeout)
@@ -72,73 +92,51 @@ def fetch_job_url(
             ) as managed_client:
                 response = managed_client.get(url)
     except httpx.HTTPError as exc:
-        return JobSnapshot(
+        return _status_snapshot(
             url=url,
             final_url=url,
             outcome=ScrapeOutcome.ERROR,
-            plataforma=plataforma,
-            extraction_method="none",
-            raw_metadata={
-                "reason": "http_request_error",
-                "error_type": type(exc).__name__,
-                "error": str(exc),
-            },
+            reason="http_request_error",
+            extra={"error_type": type(exc).__name__, "error": str(exc)},
         )
 
     final_url = str(response.url)
-    final_platform = detect_platform(final_url)
     status_code = response.status_code
 
     if status_code in (404, 410):
-        return JobSnapshot(
+        return _status_snapshot(
             url=url,
             final_url=final_url,
             outcome=ScrapeOutcome.CLOSED,
-            plataforma=final_platform,
-            extraction_method="none",
-            raw_metadata={
-                "status_code": status_code,
-                "reason": "http_not_found_or_gone",
-            },
+            reason="http_not_found_or_gone",
+            status_code=status_code,
         )
 
     if status_code in (401, 403, 429):
-        return JobSnapshot(
+        return _status_snapshot(
             url=url,
             final_url=final_url,
             outcome=ScrapeOutcome.MANUAL_ACTION_REQUIRED,
-            plataforma=final_platform,
-            extraction_method="none",
-            raw_metadata={
-                "status_code": status_code,
-                "reason": "http_access_denied_or_rate_limited",
-            },
+            reason="http_access_denied_or_rate_limited",
+            status_code=status_code,
         )
 
     if status_code >= 400:
-        return JobSnapshot(
+        return _status_snapshot(
             url=url,
             final_url=final_url,
             outcome=ScrapeOutcome.ERROR,
-            plataforma=final_platform,
-            extraction_method="none",
-            raw_metadata={
-                "status_code": status_code,
-                "reason": "http_error_status",
-            },
+            reason="http_error_status",
+            status_code=status_code,
         )
 
     if _is_generic_careers_redirect(url, final_url):
-        return JobSnapshot(
+        return _status_snapshot(
             url=url,
             final_url=final_url,
             outcome=ScrapeOutcome.CLOSED,
-            plataforma=final_platform,
-            extraction_method="none",
-            raw_metadata={
-                "status_code": status_code,
-                "reason": "redirected_to_careers_home",
-            },
+            reason="redirected_to_careers_home",
+            status_code=status_code,
         )
 
     snapshot = parse_job_html(response.text, url=url, final_url=final_url)

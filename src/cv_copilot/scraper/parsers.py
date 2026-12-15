@@ -5,10 +5,12 @@ from __future__ import annotations
 import html as html_lib
 import json
 import re
+import unicodedata
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlparse
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from cv_copilot.scraper.models import JobSnapshot, ScrapeOutcome
 
@@ -50,28 +52,28 @@ _PT_STOPWORDS: frozenset[str] = frozenset(
         "por",
         "como",
         "mais",
-        "você",
+        "voce",
         "sobre",
         "vaga",
-        "experiência",
+        "experiencia",
         "requisitos",
         "responsabilidades",
         "trabalho",
         "equipe",
         "empresa",
         "candidatura",
-        "benefícios",
+        "beneficios",
         "conhecimento",
         "desenvolvimento",
         "nosso",
         "nossa",
-        "será",
-        "atuação",
-        "atuará",
+        "sera",
+        "atuacao",
+        "atuara",
         "pessoa",
         "estamos",
         "buscando",
-        "híbrido",
+        "hibrido",
         "remoto",
         "presencial",
     }
@@ -114,6 +116,7 @@ _EN_STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
+# Todas as frases são comparadas em texto normalizado (minúsculo e sem acentos).
 _CLOSED_JOB_PHRASES: tuple[str, ...] = (
     "no longer accepting applications",
     "this job is no longer available",
@@ -126,10 +129,8 @@ _CLOSED_JOB_PHRASES: tuple[str, ...] = (
     "job closed",
     "vaga encerrada",
     "vaga foi encerrada",
-    "esta vaga não está mais disponível",
     "esta vaga nao esta mais disponivel",
     "vaga expirada",
-    "inscrições encerradas",
     "inscricoes encerradas",
     "candidaturas encerradas",
     "processo seletivo encerrado",
@@ -146,25 +147,64 @@ _MANUAL_ACTION_PHRASES: tuple[str, ...] = (
     "attention required! | cloudflare",
     "enable javascript and cookies to continue",
     "complete the security check",
-    "faça login para continuar",
     "faca login para continuar",
-    "faça login para se candidatar",
     "faca login para se candidatar",
     "entre para se candidatar",
     "acesse sua conta para continuar",
 )
 
 _SPA_ROOT_IDS: frozenset[str] = frozenset({"root", "app", "__next", "__nuxt"})
-_NOISE_TAGS: frozenset[str] = frozenset(
-    {"script", "style", "noscript", "svg", "nav", "header", "footer", "aside"}
-)
 _NON_VISIBLE_TAGS: frozenset[str] = frozenset({"script", "style", "noscript", "svg"})
+_NOISE_TAGS: frozenset[str] = _NON_VISIBLE_TAGS | frozenset({"nav", "header", "footer", "aside"})
+_BLOCK_TAGS: frozenset[str] = frozenset(
+    {"p", "div", "section", "article", "li", "h1", "h2", "h3", "h4", "h5", "h6", "br", "tr"}
+)
 _MIN_FALLBACK_TEXT_LENGTH = 50
 _SPA_SHORT_TEXT_THRESHOLD = 100
 
-_WORD_RE = re.compile(r"[a-zà-ÿ]+")
+_ASCII_WORD_RE = re.compile(r"[a-z]+")
 _MULTI_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
+
+
+def _strip_accents(text: str) -> str:
+    """Remove diacríticos Unicode para comparações lexicais determinísticas."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _normalize_text(raw_text: str, *, preserve_newlines: bool = True) -> str:
+    """Normaliza espaços e quebras de linha preservando a estrutura legível do texto."""
+    if not raw_text:
+        return ""
+    if not preserve_newlines:
+        return _MULTI_SPACE_RE.sub(" ", raw_text.replace("\n", " ")).strip()
+    lines = [_MULTI_SPACE_RE.sub(" ", line).strip() for line in raw_text.splitlines()]
+    non_empty_lines = [line for line in lines if line]
+    return _MULTI_NEWLINE_RE.sub("\n\n", "\n".join(non_empty_lines)).strip()
+
+
+def _normalize_for_matching(text: str) -> str:
+    """Normaliza texto para busca determinística de frases (minúsculo, sem acentos)."""
+    return _normalize_text(_strip_accents(text).lower(), preserve_newlines=False)
+
+
+def _normalize_html_lang(html_lang: str | None) -> str | None:
+    if not html_lang:
+        return None
+    normalized = html_lang.strip().lower()
+    if normalized.startswith("pt"):
+        return "pt-BR"
+    if normalized.startswith("en"):
+        return "en"
+    return None
+
+
+def _score_language_tokens(text: str) -> tuple[int, int]:
+    tokens = _ASCII_WORD_RE.findall(_strip_accents(text).lower())
+    pt_score = sum(1 for token in tokens if token in _PT_STOPWORDS)
+    en_score = sum(1 for token in tokens if token in _EN_STOPWORDS)
+    return pt_score, en_score
 
 
 def detect_platform(url: str) -> str:
@@ -181,51 +221,50 @@ def detect_platform(url: str) -> str:
 
 def detect_language(text: str, html_lang: str | None = None) -> str:
     """Detecta se o texto da vaga está em `pt-BR` ou `en` por heurística de stopwords."""
-    tokens = _WORD_RE.findall(text.lower())
-    pt_score = sum(1 for token in tokens if token in _PT_STOPWORDS)
-    en_score = sum(1 for token in tokens if token in _EN_STOPWORDS)
-
+    pt_score, en_score = _score_language_tokens(text)
     if pt_score > en_score:
         return "pt-BR"
     if en_score > pt_score:
         return "en"
 
-    if html_lang:
-        normalized_lang = html_lang.strip().lower()
-        if normalized_lang.startswith("pt"):
-            return "pt-BR"
-        if normalized_lang.startswith("en"):
-            return "en"
-
-    return "en"
+    return _normalize_html_lang(html_lang) or "en"
 
 
-def _normalize_whitespace(raw_text: str) -> str:
-    lines = [_MULTI_SPACE_RE.sub(" ", line).strip() for line in raw_text.splitlines()]
-    non_empty_lines = [line for line in lines if line]
-    return _MULTI_NEWLINE_RE.sub("\n\n", "\n".join(non_empty_lines)).strip()
+def _iter_visible_chunks(node: Tag | BeautifulSoup, excluded_tags: frozenset[str]) -> Iterator[str]:
+    """Percorre a árvore DOM sem mutá-la, ignorando comentários e tags excluídas."""
+    for child in node.children:
+        if isinstance(child, Comment):
+            continue
+        if isinstance(child, NavigableString):
+            text = str(child)
+            if text:
+                yield text
+            continue
+        if isinstance(child, Tag):
+            if child.name in excluded_tags:
+                continue
+            is_block = child.name in _BLOCK_TAGS
+            if is_block:
+                yield "\n"
+            yield from _iter_visible_chunks(child, excluded_tags)
+            if is_block:
+                yield "\n"
+
+
+def _extract_visible_text(root: Tag | BeautifulSoup, excluded_tags: frozenset[str]) -> str:
+    return _normalize_text("".join(_iter_visible_chunks(root, excluded_tags)))
 
 
 def _clean_html_fragment(fragment: str) -> str:
     """Remove tags HTML de um trecho e normaliza espaços preservando legibilidade."""
     if not fragment:
         return ""
-    unescaped = html_lib.unescape(fragment)
-    soup = BeautifulSoup(unescaped, "html.parser")
-    for tag in soup(list(_NON_VISIBLE_TAGS)):
-        tag.decompose()
-    return _normalize_whitespace(soup.get_text(separator="\n"))
-
-
-def _extract_visible_text(root: Tag | BeautifulSoup, excluded_tags: frozenset[str]) -> str:
-    cloned = BeautifulSoup(str(root), "html.parser")
-    for tag in cloned(list(excluded_tags)):
-        tag.decompose()
-    return _normalize_whitespace(cloned.get_text(separator="\n"))
+    soup = BeautifulSoup(html_lib.unescape(fragment), "html.parser")
+    return _extract_visible_text(soup, _NON_VISIBLE_TAGS)
 
 
 def _match_phrase(text: str, phrases: tuple[str, ...]) -> str | None:
-    normalized = _MULTI_SPACE_RE.sub(" ", text.lower()).strip()
+    normalized = _normalize_for_matching(text)
     for phrase in phrases:
         if phrase in normalized:
             return phrase
@@ -233,15 +272,15 @@ def _match_phrase(text: str, phrases: tuple[str, ...]) -> str | None:
 
 
 def _is_empty_spa_shell(soup: BeautifulSoup, visible_text: str) -> bool:
-    stripped = visible_text.strip()
-    if len(stripped) < _MIN_FALLBACK_TEXT_LENGTH:
+    text_len = len(visible_text)
+    if text_len < _MIN_FALLBACK_TEXT_LENGTH:
         return True
-    if len(stripped) < _SPA_SHORT_TEXT_THRESHOLD:
-        for root_id in _SPA_ROOT_IDS:
-            if soup.find(id=root_id) is not None:
-                return True
-        if soup.find(attrs={"data-reactroot": True}) or soup.find(attrs={"ng-app": True}):
-            return True
+    if text_len < _SPA_SHORT_TEXT_THRESHOLD:
+        has_spa_root = any(soup.find(id=root_id) is not None for root_id in _SPA_ROOT_IDS)
+        has_spa_attr = bool(
+            soup.find(attrs={"data-reactroot": True}) or soup.find(attrs={"ng-app": True})
+        )
+        return has_spa_root or has_spa_attr
     return False
 
 
@@ -344,22 +383,20 @@ def _infer_work_mode(text: str, job_location_type: Any = None) -> str:
     if isinstance(job_location_type, str) and job_location_type.strip().upper() == "TELECOMMUTE":
         return "Remoto"
 
-    lowered = text.lower()
-    if re.search(r"\b(h[ií]brido|hybrid)\b", lowered):
+    normalized = _normalize_for_matching(text)
+    if re.search(r"\b(hibrido|hybrid)\b", normalized):
         return "Híbrido"
-    if re.search(r"\b(remoto|remote|home\s*office|telecommute|100%\s*remoto)\b", lowered):
+    if re.search(r"\b(remoto|remote|home\s*office|telecommute|100%\s*remoto)\b", normalized):
         return "Remoto"
-    if re.search(r"\b(presencial|on-?site|in-?office)\b", lowered):
+    if re.search(r"\b(presencial|on-?site|in-?office)\b", normalized):
         return "Presencial"
     return ""
 
 
 def _extract_html_lang(soup: BeautifulSoup) -> str | None:
     html_tag = soup.find("html")
-    if html_tag and html_tag.get("lang"):
-        lang_val = html_tag.get("lang")
-        if isinstance(lang_val, str):
-            return lang_val.strip()
+    if html_tag and isinstance(html_tag.get("lang"), str):
+        return html_tag["lang"].strip()
     return None
 
 
@@ -384,9 +421,11 @@ def _extract_title_and_company(soup: BeautifulSoup) -> tuple[str, str, dict[str,
     og_title = _get_meta_content(soup, prop="og:title")
     og_site_name = _get_meta_content(soup, prop="og:site_name")
     og_description = _get_meta_content(soup, prop="og:description")
-    page_title = soup.title.get_text(strip=True) if soup.title else ""
+    page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
     h1_tag = soup.find("h1")
-    h1_text = _normalize_whitespace(h1_tag.get_text(" ", strip=True)) if h1_tag else ""
+    h1_text = (
+        _normalize_text(h1_tag.get_text(" ", strip=True), preserve_newlines=False) if h1_tag else ""
+    )
 
     empresa = og_site_name or _get_meta_content(soup, name="author")
     cargo = h1_text or og_title or page_title
@@ -427,9 +466,7 @@ def _select_main_container(soup: BeautifulSoup) -> Tag | BeautifulSoup:
     if isinstance(role_main, Tag):
         return role_main
 
-    if soup.body is not None:
-        return soup.body
-    return soup
+    return soup.body if soup.body is not None else soup
 
 
 def _build_jsonld_snapshot(
@@ -451,14 +488,17 @@ def _build_jsonld_snapshot(
     idioma = detect_language(f"{cargo} {description_text}", html_lang=html_lang)
 
     raw_metadata: dict[str, Any] = {}
-    if job_posting.get("datePosted"):
-        raw_metadata["date_posted"] = str(job_posting["datePosted"])
-    if job_posting.get("validThrough"):
-        raw_metadata["valid_through"] = str(job_posting["validThrough"])
-    if job_posting.get("employmentType"):
-        raw_metadata["employment_type"] = job_posting["employmentType"]
-    if job_posting.get("identifier"):
-        raw_metadata["identifier"] = job_posting["identifier"]
+    for source_key, target_key in (
+        ("datePosted", "date_posted"),
+        ("validThrough", "valid_through"),
+        ("employmentType", "employment_type"),
+        ("identifier", "identifier"),
+    ):
+        value = job_posting.get(source_key)
+        if value:
+            raw_metadata[target_key] = (
+                value if source_key in ("employmentType", "identifier") else str(value)
+            )
 
     return JobSnapshot(
         url=url,
