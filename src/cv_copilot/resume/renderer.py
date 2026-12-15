@@ -10,9 +10,16 @@ from typing import Any
 from docxtpl import DocxTemplate
 
 from cv_copilot.resume.patch_validator import ValidatedPatch
-from cv_copilot.resume.profile import MasterProfile
+from cv_copilot.resume.profile import MasterProfile, dedupe_preserve_order
 
 _SUPPORTED_BACKENDS: frozenset[str] = frozenset({"auto", "word", "libreoffice"})
+
+
+def _order_by_patch_ids(default_ids: list[str], preferred_order: list[str] | None) -> list[str]:
+    if not preferred_order:
+        return list(default_ids)
+    preferred_set = set(preferred_order)
+    return [*preferred_order, *(item_id for item_id in default_ids if item_id not in preferred_set)]
 
 
 def _build_skills_context(
@@ -49,17 +56,10 @@ def _build_skills_context(
                     frameworks_tools.append(skill)
                     known.add(skill.lower())
 
-    all_skills: list[str] = []
-    seen: set[str] = set()
     ordered_buckets: list[list[str]] = [languages, frameworks_tools, other]
     if patch is not None and isinstance(patch.skills_override, list):
         ordered_buckets = [list(patch.skills_override), *ordered_buckets]
-    for bucket in ordered_buckets:
-        for item in bucket:
-            key = item.strip().lower()
-            if key and key not in seen:
-                seen.add(key)
-                all_skills.append(item.strip())
+    all_skills = dedupe_preserve_order(item for bucket in ordered_buckets for item in bucket)
 
     result: dict[str, Any] = {
         "languages": languages,
@@ -83,13 +83,10 @@ def build_render_context(
     project_updates = patch.project_updates if patch else {}
 
     exp_by_id = {exp.id: exp for exp in profile.experiences}
-    if patch and patch.experience_order:
-        ordered_exp_ids = [
-            *patch.experience_order,
-            *(exp.id for exp in profile.experiences if exp.id not in patch.experience_order),
-        ]
-    else:
-        ordered_exp_ids = [exp.id for exp in profile.experiences]
+    ordered_exp_ids = _order_by_patch_ids(
+        [exp.id for exp in profile.experiences],
+        patch.experience_order if patch else None,
+    )
 
     experiences_ctx: list[dict[str, Any]] = []
     for exp_id in ordered_exp_ids:
@@ -112,13 +109,10 @@ def build_render_context(
         )
 
     proj_by_id = {proj.id: proj for proj in profile.projects}
-    if patch and patch.project_order:
-        ordered_proj_ids = [
-            *patch.project_order,
-            *(proj.id for proj in profile.projects if proj.id not in patch.project_order),
-        ]
-    else:
-        ordered_proj_ids = [proj.id for proj in profile.projects]
+    ordered_proj_ids = _order_by_patch_ids(
+        [proj.id for proj in profile.projects],
+        patch.project_order if patch else None,
+    )
 
     projects_ctx = [
         {

@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from cv_copilot.resume.profile import MasterProfile
+from cv_copilot.resume.profile import MasterProfile, dedupe_preserve_order
 
 _IMMUTABLE_CANDIDATE_FIELDS: tuple[str, ...] = (
     "full_name",
@@ -265,13 +265,9 @@ def validate_cv_patch(
     ):
         raise HallucinationError("'allowed_new_skills' deve ser uma lista de strings não vazias.")
 
-    confirmed_new: list[str] = []
-    seen_confirmed: set[str] = set()
-    for skill in [*raw_allowed_from_patch, *(allowed_new_skills or [])]:
-        clean = str(skill).strip()
-        if clean and clean.lower() not in seen_confirmed:
-            seen_confirmed.add(clean.lower())
-            confirmed_new.append(clean)
+    confirmed_new = dedupe_preserve_order(
+        str(skill) for skill in [*raw_allowed_from_patch, *(allowed_new_skills or [])]
+    )
 
     candidate_headline = _validate_candidate_section(profile, patch.get("candidate"))
     root_headline = _normalize_optional_text(patch.get("headline"), "headline")

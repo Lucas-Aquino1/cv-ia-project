@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+
+def dedupe_preserve_order(items: Iterable[str]) -> list[str]:
+    """Remove duplicatas case-insensitive preservando a ordem de aparição."""
+    seen: set[str] = set()
+    result: list[str] = []
+    for raw in items:
+        clean = raw.strip()
+        key = clean.lower()
+        if clean and key not in seen:
+            seen.add(key)
+            result.append(clean)
+    return result
 
 
 @dataclass(frozen=True)
@@ -71,15 +85,7 @@ class SkillsSection:
         if include_spoken:
             buckets.append(self.languages_spoken)
 
-        seen: set[str] = set()
-        result: list[str] = []
-        for items in buckets:
-            for item in items:
-                key = item.strip().lower()
-                if key and key not in seen:
-                    seen.add(key)
-                    result.append(item.strip())
-        return result
+        return dedupe_preserve_order(item for items in buckets for item in items)
 
 
 @dataclass(frozen=True)

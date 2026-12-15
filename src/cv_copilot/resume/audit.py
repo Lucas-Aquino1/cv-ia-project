@@ -10,9 +10,16 @@ from pypdf import PdfReader
 from cv_copilot.resume.ats_matcher import AtsReport, calculate_ats_score
 
 
-def _extract_docx_text(docx_path: Path) -> str:
-    doc = Document(str(docx_path))
+def _iter_docx_lines(doc: Document) -> list[str]:
+    """Coleta linhas de texto de cabeçalhos, parágrafos, tabelas e rodapés do .docx."""
     lines: list[str] = []
+
+    for section in doc.sections:
+        for container in (section.header, section.footer):
+            for paragraph in container.paragraphs:
+                text = paragraph.text.strip()
+                if text:
+                    lines.append(text)
 
     for paragraph in doc.paragraphs:
         text = paragraph.text.strip()
@@ -25,7 +32,12 @@ def _extract_docx_text(docx_path: Path) -> str:
             if row_cells:
                 lines.append(" | ".join(row_cells))
 
-    return "\n".join(lines)
+    return lines
+
+
+def _extract_docx_text(docx_path: Path) -> str:
+    doc = Document(str(docx_path))
+    return "\n".join(_iter_docx_lines(doc))
 
 
 def _extract_pdf_text(pdf_path: Path) -> str:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -208,6 +209,7 @@ def strip_accents(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+@lru_cache(maxsize=512)
 def _build_term_regex(term: str) -> re.Pattern[str]:
     escaped = re.escape(term)
     return re.compile(rf"(?<![{_BOUNDARY_CHARS}]){escaped}(?![{_BOUNDARY_CHARS}])")
@@ -292,22 +294,11 @@ def _extract_profile_text(profile_text_or_skills: MasterProfile | str) -> str:
     return str(profile_text_or_skills)
 
 
-def calculate_ats_score(
-    profile_text_or_skills: MasterProfile | str,
+def _evaluate_synonym_groups(
+    profile_text: str,
     job_text: str,
-    synonyms: dict[str, set[str]] | None = None,
-) -> AtsReport:
-    """Calcula Score ATS determinístico (0-100) entre perfil/currículo e descrição da vaga."""
-    if not job_text or not job_text.strip():
-        return AtsReport(score=0, matched_keywords=[], missing_keywords=[], synonym_hits={})
-
-    profile_text = _extract_profile_text(profile_text_or_skills)
-    normalized_synonyms = {
-        normalize_text(canonical): {normalize_text(alias) for alias in aliases if alias.strip()}
-        for canonical, aliases in (synonyms or {}).items()
-        if canonical.strip()
-    }
-
+    normalized_synonyms: dict[str, set[str]],
+) -> tuple[set[str], set[str], dict[str, str], str]:
     matched: set[str] = set()
     missing: set[str] = set()
     synonym_hits: dict[str, str] = {}
@@ -337,16 +328,55 @@ def calculate_ats_score(
         else:
             missing.add(canonical)
 
+    return matched, missing, synonym_hits, remaining_job_text
+
+
+def _mask_profile_multiword_terms(
+    profile: MasterProfile,
+    remaining_job_text: str,
+    matched: set[str],
+) -> str:
+    multiword_terms = sorted(
+        (term for term in profile.declared_skill_terms() if " " in term),
+        key=len,
+        reverse=True,
+    )
+    updated_text = remaining_job_text
+    for phrase in multiword_terms:
+        if contains_term(updated_text, phrase):
+            matched.add(phrase)
+            updated_text = _mask_term(updated_text, phrase)
+    return updated_text
+
+
+def calculate_ats_score(
+    profile_text_or_skills: MasterProfile | str,
+    job_text: str,
+    synonyms: dict[str, set[str]] | None = None,
+) -> AtsReport:
+    """Calcula Score ATS determinístico (0-100) entre perfil/currículo e descrição da vaga."""
+    if not job_text or not job_text.strip():
+        return AtsReport(score=0, matched_keywords=[], missing_keywords=[], synonym_hits={})
+
+    profile_text = _extract_profile_text(profile_text_or_skills)
+    normalized_synonyms = {
+        normalize_text(canonical): {normalize_text(alias) for alias in aliases if alias.strip()}
+        for canonical, aliases in (synonyms or {}).items()
+        if canonical.strip()
+    }
+
+    matched, missing, synonym_hits, remaining_job_text = _evaluate_synonym_groups(
+        profile_text,
+        job_text,
+        normalized_synonyms,
+    )
+
     if isinstance(profile_text_or_skills, MasterProfile):
-        multiword_profile_terms = sorted(
-            (term for term in profile_text_or_skills.declared_skill_terms() if " " in term),
-            key=len,
-            reverse=True,
+        remaining_job_text = _mask_profile_multiword_terms(
+            profile_text_or_skills,
+            remaining_job_text,
+            matched,
         )
-        for phrase in multiword_profile_terms:
-            if contains_term(remaining_job_text, phrase):
-                matched.add(phrase)
-                remaining_job_text = _mask_term(remaining_job_text, phrase)
 
     for token in tokenize_keywords(remaining_job_text):
         if token in matched or token in missing:
