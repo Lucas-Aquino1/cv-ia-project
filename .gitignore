@@ -1,4 +1,5 @@
-# === Dados Pessoais, Currículos e Segredos (NUNCA versionar) ===
+# === Dados Pessoais, Memória Local, Currículos e Segredos (NUNCA versionar) ===
+memory/
 data/
 applications/
 .env
