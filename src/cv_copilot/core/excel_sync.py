@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import shutil
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,31 +13,11 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from cv_copilot.core.database import JobRepository
-from cv_copilot.core.models import JobRecord, JobStatus
+from cv_copilot.core.models import JOB_COLUMNS, JobRecord, JobStatus, utc_now_iso
 
-SPREADSHEET_COLUMNS: tuple[str, ...] = (
-    "id",
-    "empresa",
-    "cargo",
-    "status",
-    "plataforma",
-    "url",
-    "idioma",
-    "modelo_trabalho",
-    "localidade",
-    "data_descoberta",
-    "data_candidatura",
-    "ultima_atualizacao",
-    "ultima_checagem",
-    "score_ats",
-    "curriculo_versao",
-    "ultimo_email_resumo",
-    "proxima_acao",
-    "observacoes",
-)
+SPREADSHEET_COLUMNS: tuple[str, ...] = JOB_COLUMNS
 
-MANUAL_FIELDS: tuple[str, ...] = (
-    "status",
+MANUAL_TEXT_FIELDS: tuple[str, ...] = (
     "proxima_acao",
     "observacoes",
     "data_candidatura",
@@ -87,6 +67,38 @@ def _normalize_cell_str(value: Any) -> str | None:
     return text if text else None
 
 
+def _read_cell(row: tuple[Any, ...], header_map: dict[str, int], column: str) -> tuple[bool, Any]:
+    idx = header_map.get(column)
+    if idx is None or idx >= len(row):
+        return False, None
+    return True, row[idx]
+
+
+def _extract_manual_updates(
+    existing: JobRecord, row: tuple[Any, ...], header_map: dict[str, int]
+) -> dict[str, Any]:
+    """Identifica alterações feitas manualmente nos campos editáveis da planilha."""
+    updates: dict[str, Any] = {}
+
+    has_status, raw_status_val = _read_cell(row, header_map, "status")
+    if has_status:
+        raw_status = _normalize_cell_str(raw_status_val)
+        if raw_status is not None:
+            candidate_status = JobStatus(raw_status)
+            if candidate_status != existing.status:
+                updates["status"] = candidate_status
+
+    for field_name in MANUAL_TEXT_FIELDS:
+        has_field, raw_val = _read_cell(row, header_map, field_name)
+        if not has_field:
+            continue
+        candidate_val = _normalize_cell_str(raw_val)
+        if candidate_val != getattr(existing, field_name):
+            updates[field_name] = candidate_val
+
+    return updates
+
+
 def _import_manual_edits(repo: JobRepository, xlsx_path: Path) -> list[str]:
     """Lê edições manuais de um `.xlsx` existente aplicando regras de conflito."""
     updated_ids: list[str] = []
@@ -103,9 +115,9 @@ def _import_manual_edits(repo: JobRepository, xlsx_path: Path) -> list[str]:
         if "id" not in header_map:
             return updated_ids
 
-        now_ts = datetime.now(UTC).replace(microsecond=0).isoformat()
+        now_ts = utc_now_iso()
         for row in ws.iter_rows(min_row=2, values_only=True):
-            raw_id = row[header_map["id"]] if header_map["id"] < len(row) else None
+            _, raw_id = _read_cell(row, header_map, "id")
             job_id = _normalize_cell_str(raw_id)
             if not job_id:
                 continue
@@ -114,59 +126,9 @@ def _import_manual_edits(repo: JobRepository, xlsx_path: Path) -> list[str]:
             if existing is None:
                 continue
 
-            changed = False
-            new_status = existing.status
-            new_proxima_acao = existing.proxima_acao
-            new_observacoes = existing.observacoes
-            new_data_candidatura = existing.data_candidatura
-
-            if "status" in header_map and header_map["status"] < len(row):
-                raw_status = _normalize_cell_str(row[header_map["status"]])
-                if raw_status is not None:
-                    candidate_status = JobStatus(raw_status)
-                    if candidate_status != existing.status:
-                        new_status = candidate_status
-                        changed = True
-
-            if "proxima_acao" in header_map and header_map["proxima_acao"] < len(row):
-                candidate_action = _normalize_cell_str(row[header_map["proxima_acao"]])
-                if candidate_action != existing.proxima_acao:
-                    new_proxima_acao = candidate_action
-                    changed = True
-
-            if "observacoes" in header_map and header_map["observacoes"] < len(row):
-                candidate_notes = _normalize_cell_str(row[header_map["observacoes"]])
-                if candidate_notes != existing.observacoes:
-                    new_observacoes = candidate_notes
-                    changed = True
-
-            if "data_candidatura" in header_map and header_map["data_candidatura"] < len(row):
-                candidate_date = _normalize_cell_str(row[header_map["data_candidatura"]])
-                if candidate_date != existing.data_candidatura:
-                    new_data_candidatura = candidate_date
-                    changed = True
-
-            if changed:
-                merged = JobRecord(
-                    id=existing.id,
-                    empresa=existing.empresa,
-                    cargo=existing.cargo,
-                    status=new_status,
-                    plataforma=existing.plataforma,
-                    url=existing.url,
-                    idioma=existing.idioma,
-                    modelo_trabalho=existing.modelo_trabalho,
-                    localidade=existing.localidade,
-                    data_descoberta=existing.data_descoberta,
-                    data_candidatura=new_data_candidatura,
-                    ultima_atualizacao=now_ts,
-                    ultima_checagem=existing.ultima_checagem,
-                    score_ats=existing.score_ats,
-                    curriculo_versao=existing.curriculo_versao,
-                    ultimo_email_resumo=existing.ultimo_email_resumo,
-                    proxima_acao=new_proxima_acao,
-                    observacoes=new_observacoes,
-                )
+            updates = _extract_manual_updates(existing, row, header_map)
+            if updates:
+                merged = replace(existing, ultima_atualizacao=now_ts, **updates)
                 repo.upsert_job(merged)
                 updated_ids.append(existing.id)
     finally:
@@ -197,27 +159,7 @@ def _export_jobs_to_xlsx(jobs: list[JobRecord], xlsx_path: Path) -> None:
         ws.column_dimensions[col_letter].width = COLUMN_WIDTHS.get(col_name, 18)
 
     for job in jobs:
-        row_values = [
-            job.id,
-            job.empresa,
-            job.cargo,
-            job.status.value,
-            job.plataforma,
-            job.url,
-            job.idioma,
-            job.modelo_trabalho,
-            job.localidade,
-            job.data_descoberta,
-            job.data_candidatura,
-            job.ultima_atualizacao,
-            job.ultima_checagem,
-            job.score_ats,
-            job.curriculo_versao,
-            job.ultimo_email_resumo,
-            job.proxima_acao,
-            job.observacoes,
-        ]
-        ws.append(row_values)
+        ws.append(job.to_row_values())
 
     ws.freeze_panes = "A2"
     last_col = get_column_letter(len(SPREADSHEET_COLUMNS))

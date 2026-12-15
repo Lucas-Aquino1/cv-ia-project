@@ -6,10 +6,18 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from dataclasses import replace
 from pathlib import Path
 
-from cv_copilot.core.models import INACTIVE_STATUSES, JobRecord, JobStatus, normalize_url
+from cv_copilot.core.models import (
+    INACTIVE_STATUSES,
+    JOB_COLUMNS,
+    JobRecord,
+    JobStatus,
+    normalize_url,
+    utc_now_iso,
+    utc_today_iso,
+)
 
 _JOB_ID_PATTERN = re.compile(r"^JOB-(\d+)$")
 
@@ -42,14 +50,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_normalized_url
 ON jobs (normalized_url)
 WHERE normalized_url IS NOT NULL AND normalized_url != '';
 """
-
-
-def _now_iso() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat()
-
-
-def _today_iso() -> str:
-    return datetime.now(UTC).date().isoformat()
 
 
 class JobRepository:
@@ -86,26 +86,9 @@ class JobRepository:
 
     @staticmethod
     def _row_to_record(row: sqlite3.Row) -> JobRecord:
-        return JobRecord(
-            id=row["id"],
-            empresa=row["empresa"],
-            cargo=row["cargo"],
-            status=JobStatus(row["status"]),
-            plataforma=row["plataforma"],
-            url=row["url"],
-            idioma=row["idioma"],
-            modelo_trabalho=row["modelo_trabalho"],
-            localidade=row["localidade"],
-            data_descoberta=row["data_descoberta"],
-            data_candidatura=row["data_candidatura"],
-            ultima_atualizacao=row["ultima_atualizacao"],
-            ultima_checagem=row["ultima_checagem"],
-            score_ats=row["score_ats"],
-            curriculo_versao=row["curriculo_versao"],
-            ultimo_email_resumo=row["ultimo_email_resumo"],
-            proxima_acao=row["proxima_acao"],
-            observacoes=row["observacoes"],
-        )
+        payload = {col: row[col] for col in JOB_COLUMNS}
+        payload["status"] = JobStatus(payload["status"])
+        return JobRecord(**payload)
 
     @staticmethod
     def _merge_deduplicated(
@@ -117,8 +100,8 @@ class JobRepository:
             if incoming.status is JobStatus.SALVA and existing.status is not JobStatus.SALVA
             else incoming.status
         )
-        return JobRecord(
-            id=existing.id,
+        return replace(
+            existing,
             empresa=incoming.empresa or existing.empresa,
             cargo=incoming.cargo or existing.cargo,
             status=status,
@@ -164,7 +147,7 @@ class JobRepository:
 
     def upsert_job(self, job: JobRecord) -> JobRecord:
         """Insere nova vaga ou atualiza existente por `id` ou URL normalizada."""
-        now_ts = _now_iso()
+        now_ts = utc_now_iso()
         norm_url = normalize_url(job.url) if job.url else ""
         canonical_url = norm_url or job.url.strip()
 
@@ -184,25 +167,12 @@ class JobRepository:
             if existing_row is not None:
                 existing = self._row_to_record(existing_row)
                 if matched_by_id:
-                    record = JobRecord(
+                    record = replace(
+                        job,
                         id=existing.id,
-                        empresa=job.empresa,
-                        cargo=job.cargo,
-                        status=job.status,
-                        plataforma=job.plataforma,
                         url=canonical_url,
-                        idioma=job.idioma,
-                        modelo_trabalho=job.modelo_trabalho,
-                        localidade=job.localidade,
                         data_descoberta=job.data_descoberta or existing.data_descoberta,
-                        data_candidatura=job.data_candidatura,
                         ultima_atualizacao=job.ultima_atualizacao or now_ts,
-                        ultima_checagem=job.ultima_checagem,
-                        score_ats=job.score_ats,
-                        curriculo_versao=job.curriculo_versao,
-                        ultimo_email_resumo=job.ultimo_email_resumo,
-                        proxima_acao=job.proxima_acao,
-                        observacoes=job.observacoes,
                     )
                 else:
                     record = self._merge_deduplicated(existing, job, canonical_url, now_ts)
@@ -242,25 +212,12 @@ class JobRepository:
                 return record
 
             new_id = job.id or self._next_job_id(conn)
-            record = JobRecord(
+            record = replace(
+                job,
                 id=new_id,
-                empresa=job.empresa,
-                cargo=job.cargo,
-                status=job.status,
-                plataforma=job.plataforma,
                 url=canonical_url,
-                idioma=job.idioma,
-                modelo_trabalho=job.modelo_trabalho,
-                localidade=job.localidade,
-                data_descoberta=job.data_descoberta or _today_iso(),
-                data_candidatura=job.data_candidatura,
+                data_descoberta=job.data_descoberta or utc_today_iso(),
                 ultima_atualizacao=job.ultima_atualizacao or now_ts,
-                ultima_checagem=job.ultima_checagem,
-                score_ats=job.score_ats,
-                curriculo_versao=job.curriculo_versao,
-                ultimo_email_resumo=job.ultimo_email_resumo,
-                proxima_acao=job.proxima_acao,
-                observacoes=job.observacoes,
             )
             conn.execute(
                 """
@@ -330,7 +287,7 @@ class JobRepository:
     def update_status(self, job_id: str, status: JobStatus, note: str | None = None) -> JobRecord:
         """Atualiza o status (e opcionalmente acrescenta nota) de uma vaga existente."""
         resolved_status = JobStatus(status)
-        now_ts = _now_iso()
+        now_ts = utc_now_iso()
 
         with self._connection() as conn:
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
