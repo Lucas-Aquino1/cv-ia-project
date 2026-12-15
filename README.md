@@ -1,6 +1,6 @@
 # CV Copilot — Gestão de Vagas & Adaptação de Currículos
 
-[![CI](https://github.com/Lucas-Aquino1/cv-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Lucas-Aquino1/cv-copilot/actions/workflows/ci.yml)
+[![CI](https://github.com/Lucas-Aquino1/cv-ia-project/actions/workflows/ci.yml/badge.svg)](https://github.com/Lucas-Aquino1/cv-ia-project/actions/workflows/ci.yml)
 
 Copilot **Zero-Token by Default** para administrar candidaturas em planilha local (`SQLite` + `.xlsx`), calcular aderência ATS, adaptar currículos `.docx`/`.pdf` a partir de uma vaga e monitorar atualizações em portais e no Gmail.
 
