@@ -1,0 +1,14 @@
+{
+  "message_id": "<gh-interview-001@us.greenhouse-mail.io>",
+  "uid": "101",
+  "sender": "Acme Cloud Recruiting <no-reply@us.greenhouse-mail.io>",
+  "subject": "Interview Invitation: Senior Backend Engineer at Acme Cloud",
+  "date": "Mon, 14 Dec 2026 14:30:00 +0000",
+  "snippet": "Hi Alex, thank you for applying to Acme Cloud. We would love to invite you to an initial recruiter screen...",
+  "body": "Hi Alex,\n\nThank you for applying for the Senior Backend Engineer position at Acme Cloud.\nWe reviewed your profile and would love to invite you to an initial recruiter screen (HR interview) next week.\nPlease use the scheduling link below to book your interview slot.\n\nBest regards,\nAcme Cloud Recruiting Team",
+  "raw_headers": {
+    "From": "Acme Cloud Recruiting <no-reply@us.greenhouse-mail.io>",
+    "Subject": "Interview Invitation: Senior Backend Engineer at Acme Cloud",
+    "Message-ID": "<gh-interview-001@us.greenhouse-mail.io>"
+  }
+}

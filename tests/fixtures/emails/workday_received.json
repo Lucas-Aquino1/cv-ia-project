@@ -1,0 +1,14 @@
+{
+  "message_id": "<wd-received-004@globalfin.myworkday.com>",
+  "uid": "104",
+  "sender": "GlobalFin Careers <globalfin@myworkday.com>",
+  "subject": "Application Received: Analytics Engineer - GlobalFin",
+  "date": "Tue, 15 Dec 2026 11:00:00 +0000",
+  "snippet": "Thank you for applying to GlobalFin. Your application has been submitted and is currently under review...",
+  "body": "Dear Alex,\n\nThank you for applying for the Analytics Engineer position at GlobalFin.\nWe have received your application and our recruiting team is currently reviewing your resume.\nWe will contact you if your qualifications match our needs.\n\nSincerely,\nGlobalFin Talent Acquisition",
+  "raw_headers": {
+    "From": "GlobalFin Careers <globalfin@myworkday.com>",
+    "Subject": "Application Received: Analytics Engineer - GlobalFin",
+    "Message-ID": "<wd-received-004@globalfin.myworkday.com>"
+  }
+}
