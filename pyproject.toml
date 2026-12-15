@@ -13,6 +13,12 @@ authors = [
 ]
 dependencies = [
     "pyyaml>=6.0.2",
+    "openpyxl>=3.1.5",
+    "httpx>=0.28.0",
+    "beautifulsoup4>=4.13.0",
+    "docxtpl>=0.19.0",
+    "docx2pdf>=0.1.8",
+    "pypdf>=5.1.0",
 ]
 
 [project.optional-dependencies]
