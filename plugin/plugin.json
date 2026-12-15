@@ -1,0 +1,20 @@
+{
+  "name": "cv-copilot",
+  "version": "0.1.0",
+  "description": "Copilot determinístico (Zero-Token by Default) para gestão de vagas, análise de score ATS e adaptação fiel de currículos.",
+  "rules": [
+    "rules/AGENTS.md"
+  ],
+  "skills": [
+    "skills/job-tailor-cv/SKILL.md",
+    "skills/job-tracker/SKILL.md",
+    "skills/job-daily-check/SKILL.md",
+    "skills/email-sync/SKILL.md"
+  ],
+  "suggestedPrompts": [
+    "Adapte meu currículo para a vaga nesta URL",
+    "Liste minhas vagas ativas e sincronize a planilha local",
+    "Faça a checagem diária das minhas candidaturas ativas",
+    "Sincronize os e-mails recentes de processos seletivos no Gmail"
+  ]
+}
