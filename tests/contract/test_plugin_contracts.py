@@ -183,7 +183,10 @@ def test_agent_rules_exist_and_define_core_guardrails() -> None:
 def test_skill_cli_invocations_match_official_catalog() -> None:
     """Garante que todas as invocações `cv-copilot <subcomando>` pertencem ao catálogo oficial."""
     registered = _registered_cli_commands()
-    assert registered, "build_parser() deve expor ao menos o comando base 'doctor'"
+    missing_marco1 = sorted(MARCO1_CLI_COMMANDS - registered)
+    assert (
+        not missing_marco1
+    ), f"Subcomandos do Marco 1 ausentes em build_parser(): {missing_marco1}"
     unexpected_registered = sorted(registered - OFFICIAL_CLI_COMMANDS)
     reg_msg = f"Subcomandos em build_parser() fora do catálogo oficial: {unexpected_registered}"
     assert not unexpected_registered, reg_msg
