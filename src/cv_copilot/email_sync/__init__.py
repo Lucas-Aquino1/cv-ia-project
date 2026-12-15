@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from cv_copilot.email_sync.gmail_api_client import GmailApiClient
+from cv_copilot.email_sync.imap_client import ImapGmailClient
 from cv_copilot.email_sync.models import (
     EmailClassification,
     EmailClient,
@@ -23,6 +25,8 @@ __all__ = [
     "EmailClient",
     "EmailMatchResult",
     "EmailMessage",
+    "GmailApiClient",
+    "ImapGmailClient",
     "KNOWN_ATS_DOMAINS",
     "SyncCheckpoint",
     "classify_email_deterministic",
