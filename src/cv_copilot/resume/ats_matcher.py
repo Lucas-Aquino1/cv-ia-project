@@ -40,6 +40,7 @@ _STOPWORDS: frozenset[str] = frozenset(
         "desenvolvedor",
         "desenvolvedora",
         "desenvolvimento",
+        "dev",
         "dia",
         "diferencial",
         "diferenciais",
