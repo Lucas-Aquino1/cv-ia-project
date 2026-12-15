@@ -284,4 +284,4 @@ Projeto IA Curriculo/
 3. **Conflito de Edição na Planilha:** Definir regra clara quando o usuário editar manualmente uma célula no `vagas.xlsx` ao mesmo tempo em que o sistema rodar em segundo plano (ex: timestamp por linha ou `SQLite` prevalece em campos automáticos e `.xlsx` em campos manuais como `observacoes` e `status`).
 4. **Template `.docx` Base:** Selecionar ou construir o arquivo Word modelo real do usuário (mantido fora do Git) e uma versão genérica anônima (`cv_template.example.docx`) para o repositório público e testes automatizados.
 5. **Local do `.venv` (Confirmado):** Criado fora do OneDrive em `C:\Users\lucas\.venvs\cv-copilot` (usando `venv + pip`, já que `uv` não está instalado).
-6. **GitHub CLI (`gh`):** Não está instalado no momento; criação/conexão do repositório remoto via URL do GitHub (`git remote add origin <URL>`).
+6. **GitHub CLI (`gh`) e Repositório (Confirmado):** `gh` instalado (`2.106.1`) e autenticado como `Lucas-Aquino1`; repositório público conectado em `https://github.com/Lucas-Aquino1/cv-copilot`.
